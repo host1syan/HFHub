@@ -373,6 +373,7 @@ const Browse={path:"",sid:null,
   openWith(id){document.querySelector('[data-tab="browse"]').click();$("#browseStorage").value=id;this.load()},
   async load(){this.sid=$("#browseStorage").value;if(!this.sid){$("#browseTree").innerHTML=`<div class="empty">尚无仓库，先到「仓库」页添加</div>`;return}this.render("")},
   async render(path){this.path=path;
+    if(!this.sid){$("#browseTree").innerHTML=`<div class="empty">尚无仓库，先到「仓库」页添加</div>`;$("#browseCrumbs").innerHTML="";return}
     const r=await api(`/api/storages/${this.sid}/tree?path=${encodeURIComponent(path)}`);
     const cr=$("#browseCrumbs"),tree=$("#browseTree");
     if(!r.ok){tree.innerHTML=`<div class="empty" style="color:var(--red)">${esc(r.error)}</div>`;cr.innerHTML="";return}
