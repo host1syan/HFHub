@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HFHub · HuggingFace 存储管理器</title>
+<style>
+:root{
+  --bg:#F6F8FB;--card:#FFFFFF;--line:#E4E9F0;--txt:#1A2233;--sub:#5B667A;
+  --blue:#2563EB;--blue-d:#1D4ED8;--green:#059669;--red:#DC2626;--amber:#D97706;
+  --r:10px;--shadow:0 1px 2px rgba(16,24,40,.05),0 4px 14px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Inter","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:var(--bg);color:var(--txt);font-size:14px;line-height:1.55}
+a{color:var(--blue);text-decoration:none}
+.container{max-width:1120px;margin:0 auto;padding:24px 20px 60px}
+header{display:flex;align-items:center;gap:12px;padding:20px 0 8px}
+header .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2563EB,#7C3AED);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px}
+header h1{font-size:19px;font-weight:650;letter-spacing:-.01em}
+header .tag{color:var(--sub);font-size:12.5px;margin-top:1px}
+.tabs{display:flex;gap:6px;margin:18px 0 22px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:4px;width:max-content}
+.tabs button{border:0;background:transparent;padding:8px 18px;border-radius:9px;cursor:pointer;
+  font-size:13.5px;color:var(--sub);font-weight:550;transition:all .18s}
+.tabs button.on{background:var(--blue);color:#fff;box-shadow:0 1px 3px rgba(37,99,235,.35)}
+.tabs button:not(.on):hover{background:#EEF2F8;color:var(--txt)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
+.card h2{font-size:15px;font-weight:650;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.card h2 .btn{font-size:12.5px}
+.empty{color:var(--sub);text-align:center;padding:26px 0;font-size:13px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;
+  color:var(--txt);padding:7px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:550;
+  transition:all .15s}
+.btn:hover{border-color:#CBD5E1;background:#F8FAFC}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover{background:var(--blue-d)}
+.btn.danger{color:var(--red);border-color:#FECACA}
+.btn.danger:hover{background:#FEF2F2}
+.btn.sm{padding:4px 10px;font-size:12px;border-radius:7px}
+table{width:100%;border-collapse:collapse}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);
+  text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:600}
+td{padding:11px 10px;border-bottom:1px solid #EEF2F6;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#FAFBFD}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2.5px 9px;border-radius:99px;
+  font-size:11.5px;font-weight:600}
+.pill.g{background:#ECFDF5;color:var(--green)}
+.pill.r{background:#FEF2F2;color:var(--red)}
+.pill.y{background:#FFFBEB;color:var(--amber)}
+.pill.n{background:#F1F5F9;color:var(--sub)}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12.5px}
+.muted{color:var(--sub);font-size:12.5px}
+.form{display:grid;gap:12px}
+.form .row{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.form label{display:block;font-size:12.5px;font-weight:550;color:var(--sub);margin-bottom:5px}
+.form input,.form select{width:100%;padding:8.5px 11px;border:1px solid var(--line);border-radius:8px;
+  font-size:13.5px;font-family:inherit;background:#fff;transition:border .15s,box-shadow .15s;color:var(--txt)}
+.form input:focus,.form select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.form .full{grid-column:1/-1}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.4);backdrop-filter:blur(2px);
+  display:none;align-items:flex-start;justify-content:center;z-index:50;padding:60px 20px}
+.modal-bg.show{display:flex}
+.modal{background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.25);
+  width:100%;max-width:560px;padding:24px;animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.modal h3{font-size:16px;margin-bottom:16px;font-weight:650}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.toast{position:fixed;bottom:24px;right:24px;background:#0F172A;color:#fff;padding:11px 18px;
+  border-radius:10px;font-size:13px;box-shadow:0 8px 24px rgba(15,23,42,.3);z-index:99;
+  opacity:0;transform:translateY(8px);transition:all .25s;pointer-events:none;max-width:420px}
+.toast.show{opacity:1;transform:none}
+.toast.err{background:var(--red)}
+.tree{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.tree .row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:7px;cursor:pointer}
+.tree .row:hover{background:#F1F5F9}
+.tree .row .sz{color:var(--sub);font-size:12px;margin-left:auto}
+.tree .del{opacity:0;color:var(--red);border:0;background:none;cursor:pointer;font-size:12px}
+.tree .row:hover .del{opacity:1}
+.crumbs{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.crumbs a{cursor:pointer}
+.stat{display:flex;gap:10px;flex-wrap:wrap}
+.stat .box{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow)}
+.stat .box .n{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.stat .box .l{font-size:12px;color:var(--sub);margin-top:2px}
+.code{background:#0F172A;color:#E2E8F0;border-radius:8px;padding:10px 12px;font-size:12px;
+  font-family:ui-monospace,Menlo,monospace;overflow-x:auto;white-space:pre-wrap;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">HF</div>
+    <div>
+      <h1>HFHub <span style="color:var(--sub);font-weight:450;font-size:14px">· HuggingFace 存储管理器</span></h1>
+      <div class="tag">多令牌 · 多仓库 · 定时同步 · 压缩上传 · 历史压缩</div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="storages" class="on">仓库</button>
+    <button data-tab="tokens">令牌</button>
+    <button data-tab="jobs">同步任务</button>
+    <button data-tab="browse">文件浏览</button>
+    <button data-tab="help">使用说明</button>
+  </div>
+
+  <div id="tab-storages">
+    <div class="stat" id="statBoxes"></div>
+    <div class="card" style="margin-top:18px">
+      <h2>仓库 <button class="btn primary sm" onclick="Storages.openForm()">+ 添加仓库</button></h2>
+      <div id="storageList"></div>
+    </div>
+  </div>
+
+  <div id="tab-tokens" style="display:none">
+    <div class="card">
+      <h2>访问令牌 <button class="btn primary sm" onclick="Tokens.openForm()">+ 添加令牌</button></h2>
+      <div id="tokenList"></div>
+    </div>
+  </div>
+
+  <div id="tab-jobs" style="display:none">
+    <div class="card">
+      <h2>同步任务 <button class="btn primary sm" onclick="Jobs.openForm()">+ 新建任务</button></h2>
+      <div id="jobList"></div>
+    </div>
+  </div>
+
+  <div id="tab-browse" style="display:none">
+    <div class="card">
+      <h2>文件浏览</h2>
+      <div class="row" style="display:flex;gap:10px;margin-bottom:14px">
+        <select id="browseStorage" onchange="Browse.load()" style="flex:0 0 260px;padding:8px 11px;border:1px solid var(--line);border-radius:8px"></select>
+        <button class="btn" onclick="Browse.openUpload()">上传文件</button>
+        <button class="btn" onclick="Browse.openMkdir()">新建文件夹</button>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--sub);cursor:pointer;margin-left:8px" title="私有仓库直连会因无鉴权失败，自动改走中转">
+          <input type="checkbox" id="directDl" style="accent-color:var(--blue)">下载直连 HF（不占服务器流量）
+        </label>
+        <button class="btn" onclick="Browse.squash()" style="margin-left:auto;color:var(--amber);border-color:#FDE68A">历史压缩（不可逆）</button>
+      </div>
+      <input type="file" id="uploadFile" style="display:none" onchange="Browse.doUpload(this)">
+      <div class="crumbs" id="browseCrumbs"></div>
+      <div class="tree" id="browseTree"></div>
+    </div>
+  </div>
+
+  <div id="tab-help" style="display:none">
+    <div class="card">
+      <h2>使用说明</h2>
+      <div style="display:grid;gap:14px;font-size:13.5px;color:var(--sub);line-height:1.7">
+        <div><b style="color:var(--txt)">1. 添加令牌</b> — 从 hf.co/settings/tokens 创建 fine-grained token（勾选 Repositories → Write），粘贴进来。公开仓库可以不配令牌。</div>
+        <div><b style="color:var(--txt)">2. 添加仓库</b> — 填 repo_id（如 admts/adlist）、类型（model/dataset/space）、revision（默认 main），选择关联令牌。</div>
+        <div><b style="color:var(--txt)">3. 同步任务</b> — 本地目录 → 仓库指定目录。间隔写 10m / 1h / 6h / 24h；压缩模式 zip / targz 会把整个目录打成单个压缩包上传，留空则逐文件镜像（大小相同自动跳过）。</div>
+        <div><b style="color:var(--txt)">4. 历史压缩</b> — 覆盖大文件后旧版本仍占配额，「历史压缩」把全部 commit 压成一个，立即释放（不可逆，36h 内配额刷新）。</div>
+        <div><b style="color:var(--txt)">API 直调</b>：<div class="code" id="squashCurl"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), api=(u,o)=>fetch(u,o).then(r=>r.json());
+let STATE={tokens:[],storages:[],jobs:[]};
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className="toast show"+(err?" err":"");
+  clearTimeout(t._h);t._h=setTimeout(()=>t.className="toast",3200)}
+function fmtSize(n){if(n==null)return"";const u=["B","KB","MB","GB","TB"];let i=0;
+  while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(n>=100||i===0?0:1)+" "+u[i]}
+function fmtTime(s){if(!s)return"—";const d=new Date(s);return isNaN(d)?s:d.toLocaleString("zh-CN",{hour12:false})}
+
+/* tabs */
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["storages","tokens","jobs","browse","help"].forEach(t=>$("#tab-"+t).style.display=t===b.dataset.tab?"":"none");
+});
+
+/* modal */
+function modal(html){$("#modalBox").innerHTML=html;$("#modalBg").classList.add("show")}
+function closeModal(){$("#modalBg").classList.remove("show")}
+$("#modalBg").onclick=e=>{if(e.target.id==="modalBg")closeModal()};
+
+async function refresh(){const r=await api("/api/state");if(r){STATE=r;render()}}
+
+/* ---------- tokens ---------- */
+const Tokens={
+  openForm(){modal(`<h3>添加令牌</h3><div class="form">
+    <div><label>名称</label><input id="tkLabel" placeholder="例如 主账号 / 备份专用"></div>
+    <div><label>Token（hf_ 开头）</label><input id="tkValue" type="password" placeholder="hf_xxxxxxxx"></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button>
+    <button class="btn primary" onclick="Tokens.save()">保存</button></div></div>`)},
+  async save(){const r=await api("/api/tokens",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({label:$("#tkLabel").value.trim(),value:$("#tkValue").value.trim()})});
+    r.ok?(toast("令牌已添加"),closeModal(),refresh()):toast(r.error,true)},
+  async del(id){if(!confirm("删除该令牌？引用它的仓库将退化为匿名访问。"))return;
+    await api("/api/tokens/"+id,{method:"DELETE"});toast("已删除");refresh()},
+  async listRepos(id){toast("正在拉取账号仓库列表…");
+    const r=await api("/api/tokens/"+id+"/repos");
+    if(!r.ok)return toast(r.error,true);
+    const have=new Set(STATE.storages.map(s=>s.repo_type+":"+s.repo_id));
+    const fresh=r.result.filter(x=>!have.has(x.repo_type+":"+x.id));
+    Tokens._tid=id;
+    modal(`<h3>账号仓库（${r.result.length} 个）</h3>
+      ${fresh.length?`<div style="max-height:340px;overflow:auto">
+      <table><tr><th>仓库</th><th>类型</th><th>可见</th><th></th></tr>`+
+      fresh.map(x=>`<tr><td class="mono">${esc(x.id)}</td>
+        <td><span class="pill n">${esc(x.repo_type)}</span></td>
+        <td>${x.private?'<span class="pill r">私有</span>':'<span class="pill g">公开</span>'}</td>
+        <td><button class="btn sm" onclick="Tokens.importRepo('${esc(x.id)}','${x.repo_type}')">导入</button></td></tr>`).join("")+
+      `</table></div>`:`<div class="empty">全部仓库均已导入</div>`}
+      <div class="acts"><button class="btn" onclick="closeModal()">关闭</button></div>`)},
+  async importRepo(repoId,repoType){
+    const r=await api("/api/storages",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({repo_id:repoId,repo_type:repoType,revision:"main",token_id:Tokens._tid||""})});
+    r.ok?(toast("已导入 "+repoId),refresh()):toast(r.error,true)}
+};
+let _tkCache=null;
+function renderTokens(){
+  const el=$("#tokenList");
+  el.innerHTML=!STATE.tokens.length?`<div class="empty">还没有令牌。公开仓库匿名即可，私有仓库需要 fine-grained token。</div>`:
+  `<table><tr><th>名称</th><th>账号</th><th>值</th><th style="width:170px"></th></tr>`+
+  STATE.tokens.map(t=>`<tr><td><b>${esc(t.label||"(未命名)")}</b></td>
+    <td>${esc(t.who||'<span class="muted">未验证</span>')}</td>
+    <td class="mono muted">${esc(t.enc)}</td>
+    <td style="white-space:nowrap">
+      <button class="btn sm" onclick="Tokens.listRepos('${t.id}')">列出仓库</button>
+      <button class="btn danger sm" onclick="Tokens.del('${t.id}')">删除</button></td></tr>`).join("")+"</table>";
+}
+
+/* ---------- storages ---------- */
+const Storages={
+  openForm(){const opts=STATE.tokens.map(t=>`<option value="${t.id}">${esc(t.label||t.id)}${t.who?"（"+esc(t.who)+"）":""}</option>`).join("");
+    modal(`<h3>添加仓库</h3><div class="form">
+    <div class="row"><div><label>显示名称</label><input id="stLabel" placeholder="例如 我的备份"></div>
+    <div><label>repo_id</label><input id="stRepo" placeholder="owner/repo"></div></div>
+    <div class="row"><div><label>类型</label><select id="stType">
+      <option value="model">model</option><option value="dataset">dataset</option><option value="space">space</option></select></div>
+    <div><label>revision</label><input id="stRev" value="main" placeholder="main"></div></div>
+    <div><label>令牌（公开仓库可留空）</label><select id="stToken"><option value="">匿名</option>${opts}</select></div>
+    <div><label>镜像 endpoint（可选，如 https://hf-mirror.com）</label><input id="stEp" placeholder="留空用官方"></div>
+    <div><label style="display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="stDirect" style="accent-color:var(--blue)">下载直连 HF（私有仓会自动改走中转）</label></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button>
+    <button class="btn primary" onclick="Storages.save()">保存并验证</button></div></div>`)},
+  async save(){const r=await api("/api/storages",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({label:$("#stLabel").value.trim()||$("#stRepo").value.trim(),
+      repo_id:$("#stRepo").value.trim(),repo_type:$("#stType").value,
+      revision:$("#stRev").value.trim()||"main",token_id:$("#stToken").value,
+      endpoint:$("#stEp").value.trim(),direct_dl:$("#stDirect").checked})});
+    if(!r.ok)return toast(r.error,true);
+    closeModal();refresh();Storages.verify(r.result.id)},
+  async verify(id){const r=await api("/api/storages/"+id+"/verify",{method:"POST"});
+    r.ok?toast(`仓库可达 · ${r.result.private?"私有":"公开"}`):toast(r.error,true);refresh()},
+  async squash(id){if(!confirm("确认压缩该仓库全部历史？\n\n· 不可逆：所有旧 commit 将丢失\n· 36 小时内配额刷新"))return;
+    toast("正在压缩，可能需要数十秒…");
+    const r=await api("/api/storages/"+id+"/squash",{method:"POST"});
+    r.ok?toast("历史已压缩 commit="+(r.result?.commitId||"?")):toast(r.error,true)},
+  async del(id){if(!confirm("删除该仓库配置？（不会删除 HF 上的文件）"))return;
+    await api("/api/storages/"+id,{method:"DELETE"});toast("已删除");refresh()}
+};
+function renderStorages(){
+  const el=$("#storageList");
+  el.innerHTML=!STATE.storages.length?`<div class="empty">还没有仓库。添加后即可浏览文件与配置同步。</div>`:
+  `<table><tr><th>名称</th><th>仓库</th><th>类型</th><th>令牌</th><th>验证</th><th style="width:230px"></th></tr>`+
+  STATE.storages.map(s=>{
+    const tk=STATE.tokens.find(t=>t.id===s.token_id);
+    return `<tr><td><b>${esc(s.label)}</b></td>
+    <td><a href="https://huggingface.co/${s.repo_type==="model"?"":s.repo_type+"s/"}${esc(s.repo_id)}" target="_blank" class="mono">${esc(s.repo_id)}</a></td>
+    <td><span class="pill n">${esc(s.repo_type)}</span></td>
+    <td class="muted">${tk?esc(tk.label||tk.id):'<span class="muted">匿名</span>'}</td>
+    <td>${s.last_verify?`<span class="pill g">✓ ${fmtTime(s.last_verify)}</span>`:'<span class="pill n">未验证</span>'}</td>
+    <td style="white-space:nowrap">
+      <button class="btn sm" onclick="Storages.verify('${s.id}')">验证</button>
+      <button class="btn sm" onclick="Browse.openWith('${s.id}')">浏览</button>
+      <button class="btn sm" onclick="Storages.squash('${s.id}')" style="color:var(--amber)">压缩</button>
+      <button class="btn danger sm" onclick="Storages.del('${s.id}')">删除</button>
+    </td></tr>`}).join("")+"</table>";
+  // 统计
+  const nTok=STATE.tokens.length,nSt=STATE.storages.length,nJob=STATE.jobs.filter(j=>j.enabled).length,
+    nErr=STATE.jobs.filter(j=>j.last_status==="error").length;
+  $("#statBoxes").innerHTML=
+    `<div class="box"><div class="n">${nSt}</div><div class="l">仓库</div></div>
+     <div class="box"><div class="n">${nTok}</div><div class="l">令牌</div></div>
+     <div class="box"><div class="n">${nJob}</div><div class="l">启用中的任务</div></div>
+     <div class="box"><div class="n" style="${nErr?'color:var(--red)':''}">${nErr}</div><div class="l">失败任务</div></div>`;
+  // 浏览下拉保持当前选择（innerHTML 重写会丢选中态）
+  const sel=$("#browseStorage");
+  const cur=sel.value||Browse.sid;
+  sel.innerHTML=STATE.storages.map(s=>`<option value="${s.id}">${esc(s.label)} · ${esc(s.repo_id)}</option>`).join("");
+  if(cur&&STATE.storages.some(s=>s.id===cur))sel.value=cur;
+}
+
+/* ---------- jobs ---------- */
+const Jobs={
+  openForm(){const opts=STATE.storages.map(s=>`<option value="${s.id}">${esc(s.label)} · ${esc(s.repo_id)}</option>`).join("");
+    if(!opts.length)return toast("请先添加仓库",true);
+    modal(`<h3>新建同步任务</h3><div class="form">
+    <div><label>任务名称</label><input id="jbLabel" placeholder="例如 每日备份 docs"></div>
+    <div><label>目标仓库</label><select id="jbStorage">${opts}</select></div>
+    <div><label>同步方向</label><select id="jbDir">
+      <option value="up">本地 → HF（上传）</option>
+      <option value="down">HF → 本地（下载）</option>
+      <option value="both">本地 ⇄ HF（双向）</option></select></div>
+    <div class="row"><div><label>本地目录</label><input id="jbLocal" placeholder="/data/backup/docs"></div>
+    <div><label>远端目录</label><input id="jbRemote" placeholder="backup/docs（可空=根）"></div></div>
+    <div class="row"><div><label>同步间隔</label><select id="jbCron">
+      <option value="10m">每 10 分钟</option><option value="30m">每 30 分钟</option>
+      <option value="1h">每 1 小时</option><option value="6h">每 6 小时</option>
+      <option value="24h" selected>每 24 小时</option></select></div>
+    <div><label>压缩模式</label><select id="jbComp">
+      <option value="">逐文件镜像</option><option value="zip">整目录 zip</option><option value="targz">整目录 tar.gz</option></select></div></div>
+    <div class="row"><div><label>并发上传数</label><input id="jbConc" type="number" value="3" min="1" max="8"></div>
+    <div><label style="visibility:hidden">-</label><button class="btn" id="jbEnableBtn" onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'已启用':'已停用';this.classList.add('primary')" style="width:100%" class="on">已启用</button></div></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button>
+    <button class="btn primary" onclick="Jobs.save()">创建</button></div></div>`);
+    setTimeout(()=>{const b=$("#jbEnableBtn");b.classList.add("on","primary")},0)},
+  async save(){const r=await api("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({label:$("#jbLabel").value.trim()||"未命名任务",storage_id:$("#jbStorage").value,
+      local_dir:$("#jbLocal").value.trim(),remote_dir:$("#jbRemote").value.trim().replace(/^\/+|\/+$/g,""),
+      direction:$("#jbDir").value,
+      cron_spec:$("#jbCron").value,compress:$("#jbComp").value,
+      concurrency:parseInt($("#jbConc").value)||3,
+      enabled:$("#jbEnableBtn").classList.contains("on")})});
+    r.ok?(toast("任务已创建"),closeModal(),refresh()):toast(r.error,true)},
+  async toggle(id,enabled){await api("/api/jobs/"+id,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({id,enabled})});refresh()},
+  async run(id){toast("已触发，稍后查看状态");await api("/api/jobs/"+id+"/run",{method:"POST"});setTimeout(refresh,1200)},
+  async del(id){if(!confirm("删除该任务？"))return;await api("/api/jobs/"+id,{method:"DELETE"});toast("已删除");refresh()}
+};
+function renderJobs(){
+  const el=$("#jobList");
+  const dirName={up:"本地→HF",down:"HF→本地",both:"双向"};
+  el.innerHTML=!STATE.jobs.length?`<div class="empty">还没有同步任务。创建后按间隔自动在本地目录与仓库间同步。</div>`:
+  `<table><tr><th>任务</th><th>方向</th><th>模式</th><th>状态</th><th>下次运行</th><th style="width:210px"></th></tr>`+
+  STATE.jobs.map(j=>{
+    const st=STATE.storages.find(s=>s.id===j.storage_id);
+    const dir=dirName[j.direction]||"本地→HF";
+    const arrow=j.direction==="down"?"←":j.direction==="both"?"⇄":"→";
+    const pill=j.last_status==="ok"?'<span class="pill g">正常</span>':
+      j.last_status==="error"?'<span class="pill r">失败</span>':
+      j.last_status==="running"?'<span class="pill y">执行中</span>':'<span class="pill n">未运行</span>';
+    return `<tr><td><b>${esc(j.label)}</b>${j.last_error?`<div class="muted" style="max-width:260px;white-space:normal">${esc(j.last_error)}</div>`:""}</td>
+    <td><span class="pill n">${dir}</span><div class="mono muted" style="max-width:230px;white-space:normal">${esc(j.local_dir)} ${arrow} ${st?esc(st.label):"?"}/${esc(j.remote_dir||"")}</div></td>
+    <td><span class="pill n">${j.compress==="zip"?"zip":j.compress==="targz"?"tar.gz":"镜像"}</span> <span class="muted">${esc(j.cron_spec)}</span></td>
+    <td>${pill}<div class="muted">${fmtTime(j.last_run)}</div></td>
+    <td class="muted">${fmtTime(j.next_run)}</td>
+    <td style="white-space:nowrap">
+      <button class="btn sm" onclick="Jobs.run('${j.id}')">立即运行</button>
+      <button class="btn sm" onclick="Jobs.toggle('${j.id}',${!j.enabled})">${j.enabled?"停用":"启用"}</button>
+      <button class="btn danger sm" onclick="Jobs.del('${j.id}')">删除</button>
+    </td></tr>`}).join("")+"</table>";
+}
+
+/* ---------- browse ---------- */
+const Browse={path:"",sid:null,
+  openWith(id){document.querySelector('[data-tab="browse"]').click();$("#browseStorage").value=id;this.load()},
+  async load(){this.sid=$("#browseStorage").value;if(!this.sid){$("#browseTree").innerHTML=`<div class="empty">尚无仓库，先到「仓库」页添加</div>`;return}this.render("")},
+  async render(path){this.path=path;
+    const r=await api(`/api/storages/${this.sid}/tree?path=${encodeURIComponent(path)}`);
+    const cr=$("#browseCrumbs"),tree=$("#browseTree");
+    if(!r.ok){tree.innerHTML=`<div class="empty" style="color:var(--red)">${esc(r.error)}</div>`;cr.innerHTML="";return}
+    const parts=path?path.split("/"):[];
+    cr.innerHTML=`<a onclick="Browse.render('')">根目录</a>`+
+      parts.map((p,i)=>` / <a onclick="Browse.render('${parts.slice(0,i+1).join("/").replace(/'/g,"\\'")}')">${esc(p)}</a>`).join("");
+    const del=`<button class="del" onclick="Browse.delFile('${this.sid}','{PATH}')">删除</button>`;
+    tree.innerHTML=!r.result.length?`<div class="empty">空目录</div>`:
+      r.result.map(e=>{
+        const name=e.path.split("/").pop();
+        const full=e.path.replace(/'/g,"\\'");
+        const d=Browse.sid;
+        const delBtn=`<button class="del" onclick="Browse.delFile('${d}','${full}')">删除</button>`;
+        if(e.type==="directory")return `<div class="row" onclick="Browse.render('${full}')">📁 ${esc(name)}<span class="sz"></span></div>`;
+        const meta=e.lfs?` <span class="pill n">LFS</span>`:"";
+        return `<div class="row" onclick="Browse.openLink('${full}')">📄 ${esc(name)}${meta}
+          <span class="sz">${fmtSize(e.lfs?.size??e.size)} · ${fmtTime(e.lastCommit?.date)}</span>
+          <button class="del" style="color:var(--blue);opacity:1" onclick="event.stopPropagation();Browse.download('${d}','${full}')">下载</button>${delBtn}</div>`;
+      }).join("")},
+  openLink(p){const s=STATE.storages.find(x=>x.id===this.sid);
+    window.open(`https://huggingface.co/${s.repo_type==="model"?"":s.repo_type+"s/"}${s.repo_id}/blob/${s.revision}/${p}`,"_blank")},
+  download(sid,p){const s=STATE.storages.find(x=>x.id===sid)||{};
+    const direct=$("#directDl")?.checked||s.direct_dl;
+    if(direct&&!s.private){
+      const base=s.repo_type==="model"?(s.endpoint||"https://huggingface.co")+"/"+s.repo_id
+        :(s.endpoint||"https://huggingface.co")+"/"+s.repo_type+"s/"+s.repo_id;
+      window.open(`${base}/resolve/${s.revision}/${p.split("/").map(encodeURIComponent).join("/")}`,"_blank");
+    }else{
+      if(direct&&s.private)toast("私有仓库直连无法鉴权，已走服务端中转");
+      window.open(`/api/storages/${sid}/download?path=${encodeURIComponent(p)}`,"_blank");
+    }},
+  openUpload(){if(!this.sid)return toast("请先选择仓库",true);
+    const f=$("#uploadFile");f.value="";f.click()},
+  openMkdir(){if(!this.sid)return toast("请先选择仓库",true);
+    modal(`<h3>新建文件夹（当前目录）</h3><div class="form">
+    <div><label>文件夹名</label><input id="mkDir" placeholder="例如 backup"></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button>
+    <button class="btn primary" onclick="Browse.doMkdir()">创建</button></div></div>`)},
+  async doMkdir(){const name=$("#mkDir").value.trim().replace(/^\/+|\/+$/g,"");
+    if(!name||name.includes(".."))return toast("名称不合法",true);
+    const remote=(this.path?this.path+"/":"")+name;
+    const r=await api(`/api/storages/${this.sid}/mkdir`,{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({path:remote})});
+    r.ok?(toast("已创建 "+remote),closeModal(),this.render(this.path)):toast(r.error,true)},
+  async doUpload(input){const file=input.files[0];if(!file)return;
+    const remote=(this.path?this.path+"/":"")+file.name;
+    toast(`正在上传 ${file.name}（${fmtSize(file.size)}）…大文件可能较久`);
+    const fd=new FormData();fd.append("file",file);fd.append("path",remote);
+    try{const r=await fetch(`/api/storages/${this.sid}/upload`,{method:"POST",body:fd}).then(x=>x.json());
+      r.ok?(toast("已上传 → "+remote),this.render(this.path)):toast(r.error,true)}
+    catch(e){toast("上传失败: "+e,true)}},
+  delFile(sid,p){
+    Browse._del={sid,p};
+    modal(`<h3>删除文件</h3>
+    <div style="font-size:13.5px;line-height:1.7"><span class="mono">${esc(p)}</span>
+    <div class="muted" style="margin-top:8px">该文件将从仓库最新 commit 移除；旧版本仍留在 git 历史中占用配额，需「历史压缩」才真正释放。</div></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">取消</button>
+    <button class="btn danger" onclick="Browse.confirmDel()">确认删除</button></div>`)},
+  async confirmDel(){const {sid,p}=Browse._del||{};if(!sid)return;
+    const r=await api("/api/storages/"+sid+"/file",{method:"DELETE",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({path:p})});
+    closeModal();
+    r.ok?(toast("已删除"),this.render(this.path)):toast(r.error,true)},
+  async squash(){const id=$("#browseStorage").value;if(!id)return;
+    if(!confirm("确认压缩该仓库全部历史？不可逆！"))return;
+    toast("正在压缩…");const r=await api("/api/storages/"+id+"/squash",{method:"POST"});
+    r.ok?toast("已压缩 commit="+(r.result?.commitId||"?")):toast(r.error,true)}
+};
+
+function render(){
+  renderTokens();renderStorages();renderJobs();
+  // 文件浏览自动跟随：仓库下拉变化即自动刷新列表
+  const sel=$("#browseStorage");
+  if(sel.value!==Browse.sid){Browse.sid=sel.value;Browse.path="";Browse.render("")}
+  else if(!$("#browseTree").innerHTML.trim()&&STATE.storages.length){Browse.load()}
+}
+
+/* init */
+const idEl=$("#squashCurl");
+refresh().then(()=>{
+  document.querySelectorAll(".tabs button")[0].click();
+});
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>
