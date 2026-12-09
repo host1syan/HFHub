@@ -167,7 +167,18 @@ tr:hover td{background:#FAFBFD}
 <div class="toast" id="toast"></div>
 
 <script>
-const $=s=>document.querySelector(s), api=(u,o)=>fetch(u,o).then(r=>r.json());
+const $=s=>document.querySelector(s);
+/* API base is derived from the document URL so the UI works both standalone
+   (path "/") and behind the app-market panel proxy (path
+   "/api/app-market/panel/hfhub/proxy/"). The proxy strips that prefix and
+   forwards the rest to this server, so a relative base keeps every call inside
+   the proxy. The ?token on the frame URL is replayed on every request because
+   the iframe cannot send an Authorization header. */
+const BASE=(()=>{const p=location.pathname;return p.endsWith("/")?p.slice(0,-1):p})();
+const TOKEN=new URLSearchParams(location.search).get("token")||"";
+const withTok=u=>TOKEN?u+(u.includes("?")?"&":"?")+"token="+encodeURIComponent(TOKEN):u;
+const apiUrl=u=>withTok(BASE+u);
+const api=(u,o)=>fetch(apiUrl(u),o).then(r=>r.json());
 let STATE={tokens:[],storages:[],jobs:[]};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function toast(msg,err){const t=$("#toast");t.textContent=msg;t.className="toast show"+(err?" err":"");
@@ -381,8 +392,10 @@ const Browse={path:"",sid:null,
           <span class="sz">${fmtSize(e.lfs?.size??e.size)} · ${fmtTime(e.lastCommit?.date)}</span>
           <button class="del" style="color:var(--blue);opacity:1" onclick="event.stopPropagation();Browse.download('${d}','${full}')">下载</button>${delBtn}</div>`;
       }).join("")},
-  openLink(p){const s=STATE.storages.find(x=>x.id===this.sid);
-    window.open(`https://huggingface.co/${s.repo_type==="model"?"":s.repo_type+"s/"}${s.repo_id}/blob/${s.revision}/${p}`,"_blank")},
+  openLink(p){const s=STATE.storages.find(x=>x.id===this.sid)||{};
+    const base=s.repo_type==="model"?(s.endpoint||"https://huggingface.co")+"/"+s.repo_id
+      :(s.endpoint||"https://huggingface.co")+"/"+s.repo_type+"s/"+s.repo_id;
+    window.open(`${base}/blob/${s.revision}/${p}`,"_blank")},
   download(sid,p){const s=STATE.storages.find(x=>x.id===sid)||{};
     const direct=$("#directDl")?.checked||s.direct_dl;
     if(direct&&!s.private){
@@ -391,7 +404,7 @@ const Browse={path:"",sid:null,
       window.open(`${base}/resolve/${s.revision}/${p.split("/").map(encodeURIComponent).join("/")}`,"_blank");
     }else{
       if(direct&&s.private)toast("私有仓库直连无法鉴权，已走服务端中转");
-      window.open(`/api/storages/${sid}/download?path=${encodeURIComponent(p)}`,"_blank");
+      window.open(apiUrl(`/api/storages/${sid}/download?path=${encodeURIComponent(p)}`),"_blank");
     }},
   openUpload(){if(!this.sid)return toast("请先选择仓库",true);
     const f=$("#uploadFile");f.value="";f.click()},
@@ -410,7 +423,7 @@ const Browse={path:"",sid:null,
     const remote=(this.path?this.path+"/":"")+file.name;
     toast(`正在上传 ${file.name}（${fmtSize(file.size)}）…大文件可能较久`);
     const fd=new FormData();fd.append("file",file);fd.append("path",remote);
-    try{const r=await fetch(`/api/storages/${this.sid}/upload`,{method:"POST",body:fd}).then(x=>x.json());
+    try{const r=await fetch(apiUrl(`/api/storages/${this.sid}/upload`),{method:"POST",body:fd}).then(x=>x.json());
       r.ok?(toast("已上传 → "+remote),this.render(this.path)):toast(r.error,true)}
     catch(e){toast("上传失败: "+e,true)}},
   delFile(sid,p){
