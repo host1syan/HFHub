@@ -23,6 +23,7 @@ type Result struct {
 	Files    int      `json:"files"`
 	Uploaded int      `json:"uploaded"` // 本地→HF 成功数
 	Skipped  int      `json:"skipped"`
+	Excluded int      `json:"excluded,omitempty"` // 命中排除规则而被跳过的文件数
 	Errors   []string `json:"errors,omitempty"`
 	Archives []string `json:"archives,omitempty"`
 	Up       int      `json:"up,omitempty"` // 上行传输数（不含跳过）
@@ -68,13 +69,15 @@ func (r *Runner) RunJob(job *store.SyncJob) *Result {
 
 // runUp 本地 → HF。压缩模式打单个压缩包；否则逐文件镜像（按 size 跳过）。
 func (r *Runner) runUp(job *store.SyncJob, client *hf.Client, remoteDir string, res *Result) {
+	ex := syncerExcludes(job)
 	// 压缩模式：整个目录打成单个压缩包上传
 	if job.Compress == "zip" || job.Compress == "targz" {
-		ext, data, err := compressDir(job.LocalDir, job.Compress)
+		ext, data, excluded, err := compressDir(job.LocalDir, job.Compress, ex)
 		if err != nil {
 			res.Errors = append(res.Errors, "压缩失败: "+err.Error())
 			return
 		}
+		res.Excluded += excluded
 		name := filepath.Base(job.LocalDir) + "_" + time.Now().Format("20060102-150405") + ext
 		remote := name
 		if remoteDir != "" {
@@ -105,11 +108,29 @@ func (r *Runner) runUp(job *store.SyncJob, client *hf.Client, remoteDir string, 
 	}
 
 	var files []string
+	relRoot, _ := filepath.Abs(job.LocalDir)
 	err = filepath.Walk(job.LocalDir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
+		if err != nil {
+			return nil //nolint
+		}
+		rel, relErr := filepath.Rel(relRoot, p)
+		if relErr != nil {
+			return nil //nolint
+		}
+		relSlash := filepath.ToSlash(rel)
+		// 目录命中排除规则时整棵子树跳过，不必逐文件统计。
+		if info.IsDir() {
+			if relSlash != "." && ex.Match(relSlash) {
+				res.Excluded++
+				return filepath.SkipDir
+			}
 			return nil //nolint
 		}
 		if info.Name() == ".gitkeep" || strings.HasPrefix(info.Name(), ".DS_Store") {
+			return nil //nolint
+		}
+		if ex.Match(relSlash) {
+			res.Excluded++
 			return nil //nolint
 		}
 		files = append(files, p)
@@ -121,7 +142,6 @@ func (r *Runner) runUp(job *store.SyncJob, client *hf.Client, remoteDir string, 
 	}
 	res.Files = len(files)
 
-	relRoot, _ := filepath.Abs(job.LocalDir)
 	sem := make(chan struct{}, clamp(job.Concurrency, 1, 8))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -202,6 +222,7 @@ func (r *Runner) runDown(job *store.SyncJob, client *hf.Client, remoteDir string
 	}
 
 	relRoot, _ := filepath.Abs(job.LocalDir)
+	ex := syncerExcludes(job)
 	sem := make(chan struct{}, clamp(job.Concurrency, 1, 8))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -211,6 +232,10 @@ func (r *Runner) runDown(job *store.SyncJob, client *hf.Client, remoteDir string
 			rel = strings.TrimPrefix(strings.TrimPrefix(e.Path, remoteDir), "/")
 		}
 		if rel == "" || strings.HasSuffix(e.Path, ".gitkeep") {
+			continue
+		}
+		if ex.Match(rel) {
+			res.Excluded++
 			continue
 		}
 		if sz, ok := localSizes[rel]; ok && sz == e.Size {
@@ -252,6 +277,11 @@ func (r *Runner) runDown(job *store.SyncJob, client *hf.Client, remoteDir string
 	wg.Wait()
 }
 
+// syncerExcludes 把任务的规则文本行转成匹配器。
+func syncerExcludes(job *store.SyncJob) *Excludes {
+	return ParseExcludes(job.Excludes)
+}
+
 func clamp(v, lo, hi int) int {
 	if v < lo {
 		return lo
@@ -262,18 +292,45 @@ func clamp(v, lo, hi int) int {
 	return v
 }
 
-// compressDir 把目录压成 zip 或 tar.gz 字节流
-func compressDir(dir, mode string) (string, []byte, error) {
+// compressDir 把目录压成 zip 或 tar.gz 字节流，跳过被排除的条目。
+// 返回压缩包扩展名、字节流与被排除的条目数。
+func compressDir(dir, mode string, ex *Excludes) (string, []byte, int, error) {
 	ext := ".zip"
 	if mode == "targz" {
 		ext = ".tar.gz"
 	}
+	excluded := 0
+	// 遍历时统一过滤：目录命中直接 SkipDir，文件命中则跳过。
+	walk := func(fn func(p string, info os.FileInfo) error) error {
+		return filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, relErr := filepath.Rel(dir, p)
+			if relErr != nil {
+				return relErr
+			}
+			relSlash := filepath.ToSlash(rel)
+			if info.IsDir() {
+				if relSlash != "." && ex.Match(relSlash) {
+					excluded++
+					return filepath.SkipDir
+				}
+				return fn(p, info)
+			}
+			if ex.Match(relSlash) {
+				excluded++
+				return nil //nolint
+			}
+			return fn(p, info)
+		})
+	}
 	var raw bytes.Buffer
 	if mode == "zip" {
 		zw := zip.NewWriter(&raw)
-		err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-			if err != nil || info.IsDir() {
-				return nil //nolint
+		err := walk(func(p string, info os.FileInfo) error {
+			if info.IsDir() {
+				return nil
 			}
 			rel, err := filepath.Rel(dir, p)
 			if err != nil {
@@ -292,18 +349,15 @@ func compressDir(dir, mode string) (string, []byte, error) {
 			return err
 		})
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 		if err := zw.Close(); err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 	} else {
 		gw := gzip.NewWriter(&raw)
 		tw := tar.NewWriter(gw)
-		err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-			if err != nil {
-				return err
-			}
+		err := walk(func(p string, info os.FileInfo) error {
 			rel, err := filepath.Rel(dir, p)
 			if err != nil {
 				return err
@@ -315,10 +369,7 @@ func compressDir(dir, mode string) (string, []byte, error) {
 			hdr.Name = filepath.ToSlash(rel)
 			if info.IsDir() {
 				hdr.Name += "/"
-				if err := tw.WriteHeader(hdr); err != nil {
-					return err
-				}
-				return nil
+				return tw.WriteHeader(hdr)
 			}
 			if err := tw.WriteHeader(hdr); err != nil {
 				return err
@@ -332,14 +383,14 @@ func compressDir(dir, mode string) (string, []byte, error) {
 			return err
 		})
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 		if err := tw.Close(); err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 		if err := gw.Close(); err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
 	}
-	return ext, raw.Bytes(), nil
+	return ext, raw.Bytes(), excluded, nil
 }
