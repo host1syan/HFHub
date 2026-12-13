@@ -269,6 +269,11 @@ func (r *Runner) runDown(job *store.SyncJob, client *hf.Client, remoteDir string
 				mu.Unlock()
 				return
 			}
+			// The repo stores no original mtime, only the commit that last
+			// touched each path; stamping that beats every file reading "now".
+			if e.LastCommit != nil {
+				stampDownloadedMtime(dst, e.LastCommit.Date)
+			}
 			mu.Lock()
 			res.Down++
 			mu.Unlock()
@@ -280,6 +285,20 @@ func (r *Runner) runDown(job *store.SyncJob, client *hf.Client, remoteDir string
 // syncerExcludes 把任务的规则文本行转成匹配器。
 func syncerExcludes(job *store.SyncJob) *Excludes {
 	return ParseExcludes(job.Excludes)
+}
+
+// stampDownloadedMtime 用远端提交时间回填本地文件的修改时间。
+// 空的或无法解析的时间被忽略（保持刚写盘的时间），不返回错误——时间戳
+// 是锦上添花，不该让一次成功的下载变成失败。
+func stampDownloadedMtime(dst, rfc3339 string) {
+	if rfc3339 == "" {
+		return
+	}
+	ts, err := time.Parse(time.RFC3339, rfc3339)
+	if err != nil {
+		return
+	}
+	_ = os.Chtimes(dst, ts, ts)
 }
 
 func clamp(v, lo, hi int) int {
@@ -336,7 +355,16 @@ func compressDir(dir, mode string, ex *Excludes) (string, []byte, int, error) {
 			if err != nil {
 				return err
 			}
-			w, err := zw.Create(filepath.ToSlash(rel))
+			// Create() stamps every entry with a zero time (reads back as 1979);
+			// CreateHeader keeps the source mtime so an extracted archive still
+			// carries the user's real file times.
+			hdr, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return err
+			}
+			hdr.Name = filepath.ToSlash(rel)
+			hdr.Method = zip.Deflate
+			w, err := zw.CreateHeader(hdr)
 			if err != nil {
 				return err
 			}
